@@ -1,0 +1,192 @@
+-- /rl dev motdtest (Raid Ledger ROK-2459 spike): a dev-only window whose button
+-- re-saves the guild MOTD unchanged with C_GuildInfo.SetMOTD and records the
+-- outcome in LedgerLinkDB.dev.motdSetTest (latest run, never the text).
+local loadAddon = require("spec.support.load_addon")
+
+local function printedWith(text)
+    for _, line in ipairs(WowStub.printed) do
+        if line:find(text, 1, true) then return line end
+    end
+    return nil
+end
+
+local function contains(value, needle)
+    if type(value) == "string" then return value:find(needle, 1, true) ~= nil end
+    if type(value) == "table" then
+        for k, v in pairs(value) do
+            if contains(k, needle) or contains(v, needle) then return true end
+        end
+    end
+    return false
+end
+
+describe("/rl dev motdtest", function()
+    local ns, sets, legacySets, timers, setBehaviour
+    local saved = {}
+
+    before_each(function()
+        ns = loadAddon()
+        ns.Guild.OnEvent("GUILD_ROSTER_UPDATE") -- the guild text has loaded
+        for k, v in pairs(_G.C_GuildInfo) do saved[k] = v end
+        sets, legacySets, timers, setBehaviour = {}, {}, {}, nil
+        _G.C_GuildInfo.SetMOTD = function(text)
+            sets[#sets + 1] = text
+            if setBehaviour then setBehaviour() end
+        end
+        _G.GuildSetMOTD = function(text) legacySets[#legacySets + 1] = text end
+        _G.CanEditMOTD = function() return true end
+        _G.C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
+        ns.HandleSlash("dev on")
+    end)
+    after_each(function()
+        _G.C_GuildInfo = {}
+        for k, v in pairs(saved) do _G.C_GuildInfo[k] = v end
+        _G.GuildSetMOTD, _G.CanEditMOTD, _G.C_Timer = nil, nil, nil
+    end)
+
+    local function click()
+        ns.HandleSlash("dev motdtest")
+        local button = WowStub.frames.LedgerLinkMotdTestButton
+        assert.is_truthy(button, "the window has the test button")
+        button.scripts.OnClick(button)
+    end
+    local function settle()
+        for _, fn in ipairs(timers) do fn() end
+    end
+    local function record() return LedgerLinkDB.dev and LedgerLinkDB.dev.motdSetTest end
+
+    it("with dev mode off says so and opens nothing", function()
+        ns.HandleSlash("dev off")
+        ns.HandleSlash("dev motdtest")
+        assert.is_nil(WowStub.frames.LedgerLinkMotdTestButton)
+        assert.is_truthy(printedWith("Dev mode is off"))
+        assert.is_nil(LedgerLinkDB.dev)
+    end)
+
+    it("a click after dev mode was turned off calls nothing and stores nothing", function()
+        ns.HandleSlash("dev motdtest")
+        ns.HandleSlash("dev off")
+        local button = WowStub.frames.LedgerLinkMotdTestButton
+        button.scripts.OnClick(button)
+        assert.same({}, sets)
+        assert.is_nil(LedgerLinkDB.dev)
+    end)
+
+    for _, case in ipairs({
+        { "the character cannot edit the MOTD", function() _G.CanEditMOTD = function() return false end end,
+            "cannot edit" },
+        { "CanEditMOTD is missing", function() _G.CanEditMOTD = nil end, "CanEditMOTD() missing" },
+        { "combat lockdown", function() WowStub.state.inCombat = true end, "combat lockdown" },
+        { "an encounter restriction", function()
+            WowStub.state.restrictions[Enum.AddOnRestrictionType.Encounter] = true
+        end, "Encounter" },
+        { "the guild text has not loaded", function(reload) reload() end, "not loaded" },
+        { "the MOTD cannot be read", function() WowStub.state.guildMotd = nil end, "could not read" },
+    }) do
+        it("does not call the setter when " .. case[1], function()
+            case[2](function() -- a fresh session: no GUILD_MOTD / roster yet
+                ns = loadAddon()
+                ns.HandleSlash("dev on")
+            end)
+            click()
+            assert.same({}, sets)
+            assert.same({}, legacySets)
+            assert.equal("skipped", record().verdict)
+            assert.is_truthy(record().reason)
+            assert.is_truthy(printedWith("MOTD test: skipped"))
+        end)
+    end
+
+    it("allowed: calls SetMOTD once with the exact current text and records the outcome", function()
+        local motd = WowStub.state.guildMotd
+        setBehaviour = function() ns.DevMotdTest.OnEvent("GUILD_MOTD") end
+        click()
+        assert.same({ motd }, sets)
+        assert.same({}, legacySets)
+        assert.equal("pending", record().verdict)
+        settle()
+        local r = record()
+        assert.equal("allowed", r.verdict)
+        assert.equal("C_GuildInfo.SetMOTD", r.setter)
+        assert.is_true(r.ok)
+        assert.is_nil(r.error)
+        assert.is_true(r.modernPresent)
+        assert.is_true(r.legacyPresent)
+        assert.is_true(r.canEdit)
+        assert.same({}, r.restrictions)
+        assert.equal(r.blockedBefore, r.blockedAfter)
+        assert.equal(r.blockedBefore, r.blockedLater)
+        assert.is_true(r.motdEvent)
+        assert.is_true(r.readBackMatches)
+        assert.equal(#motd, r.textLength)
+        assert.equal("1.60.1.70009", r.build)
+        assert.is_number(r.at)
+        assert.is_truthy(printedWith("MOTD test: ALLOWED"))
+    end)
+
+    it("uses the legacy GuildSetMOTD only when C_GuildInfo.SetMOTD is missing", function()
+        _G.C_GuildInfo.SetMOTD = nil
+        click()
+        settle()
+        assert.same({ WowStub.state.guildMotd }, legacySets)
+        assert.equal("GuildSetMOTD", record().setter)
+        assert.is_false(record().modernPresent)
+    end)
+
+    it("blocked: a block event during the call is recorded as blocked", function()
+        setBehaviour = function() ns.Blocked.OnEvent("ADDON_ACTION_BLOCKED", "LedgerLink", "SetMOTD()") end
+        click()
+        settle()
+        local r = record()
+        assert.equal("blocked", r.verdict)
+        assert.equal(r.blockedBefore + 1, r.blockedAfter)
+        assert.is_truthy(printedWith("MOTD test: BLOCKED"))
+    end)
+
+    it("blocked: a block that lands after the call (before settling) is recorded", function()
+        click()
+        ns.Blocked.OnEvent("ADDON_ACTION_FORBIDDEN", "LedgerLink", "SetMOTD()")
+        settle()
+        local r = record()
+        assert.equal("blocked", r.verdict)
+        assert.equal(r.blockedBefore, r.blockedAfter)
+        assert.equal(r.blockedBefore + 1, r.blockedLater)
+    end)
+
+    it("blocked: an error from the setter is recorded without the MOTD text", function()
+        local motd = WowStub.state.guildMotd
+        setBehaviour = function() error("forbidden: " .. motd) end
+        click()
+        settle()
+        local r = record()
+        assert.equal("blocked", r.verdict)
+        assert.is_false(r.ok)
+        assert.is_truthy(r.error:find("forbidden", 1, true))
+        assert.is_falsy(r.error:find(motd, 1, true))
+    end)
+
+    it("never stores the MOTD text, the guild name or a GUID", function()
+        click()
+        settle()
+        local r = record()
+        assert.is_false(contains(r, WowStub.state.guildMotd))
+        assert.is_false(contains(r, "Player-"))
+        local guildName = ns.Guild.Name()
+        assert.is_truthy(guildName)
+        assert.is_false(contains(r, guildName))
+    end)
+
+    it("/rl dev off removes the record, and a late settle does not bring it back", function()
+        click()
+        ns.HandleSlash("dev off")
+        settle()
+        assert.is_nil(LedgerLinkDB.dev)
+        assert.is_falsy(printedWith("MOTD test: ALLOWED"))
+    end)
+
+    it("without C_Timer it settles at once", function()
+        _G.C_Timer = nil
+        click()
+        assert.equal("allowed", record().verdict)
+    end)
+end)

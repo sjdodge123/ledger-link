@@ -187,6 +187,19 @@ local function textLoaded(guildName)
     return textLoadedFor ~= nil and textLoadedFor == guildName and inGuildNow()
 end
 
+--- Whether the server has sent this guild's text this session (the gate above).
+function Guild.TextLoadedNow()
+    local name = liveName()
+    return name ~= nil and textLoaded(name)
+end
+
+--- /rl dev motdtest (DevMotdTest.lua): the MOTD through the export's own read
+--- path, unclipped in practice (the game caps it far below 4096). Returns
+--- (text or nil, blocked). Callers check Blocked.ActiveRestrictions() first.
+function Guild.ReadMotd()
+    return readBox("GetMOTD", "GetGuildRosterMOTD", 4096)
+end
+
 --- `/rl probe` line: whether the guild text gate is open, and what opened it.
 function Guild.TextStateLine()
     local name = liveName()
