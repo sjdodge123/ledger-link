@@ -25,6 +25,7 @@ data, compresses it, and shows it in a box you copy from.
 /rl status           last export times + recorded pull count
 /rl probe            all beta checks in one copyable report (for bug reports)
 /rl dev on|off       developer snapshot + Companion probes for the Raid Ledger Companion (default off); /rl dev shows its state
+/rl dev motdtest     (dev mode) opens a window whose button re-saves the guild MOTD unchanged; the result is LedgerLinkDB.dev.motdSetTest (ROK-2459 spike)
 ```
 
 **Raid Ledger Companion (outbox).** Every export also keeps a copy in
@@ -88,6 +89,8 @@ are kept: expired ones (past their probe's `ttlHours`) go first, then the oldest
 The client writes SavedVariables only at logout or `/reload`, so a probe queued
 while you play is **run** after one `/reload` and **reaches the Companion** at
 the next one (or at logout); chat says how many were answered.
+
+**MOTD set test (`/rl dev motdtest`, Raid Ledger ROK-2459 spike).** Dev mode only: opens a small window whose button re-saves the guild MOTD unchanged with `C_GuildInfo.SetMOTD` (the legacy `GuildSetMOTD` only if that is missing), only when `CanEditMOTD()` is true, `GUILD_MOTD` has arrived this session, the MOTD read is not empty (re-saving `""` would clear it) and no addon restriction is on, and keeps the latest result as `LedgerLinkDB.dev.motdSetTest` (verdict, setter, pcall result, block counts: `setterBlocked` decides the verdict, `otherBlocked` counts unrelated LedgerLink blocks in the 3 s window, `GUILD_MOTD`, read-back match, the text's length; never the text). `/rl dev off` removes it.
 
 **Guild export.** Officer notes are never read or exported, whatever your rank
 (`canViewOfficerNote` is always `false`). Public notes are left out unless you
@@ -388,6 +391,7 @@ a clear "please report this" message), but none is confirmed on Forever yet:
 | Professions (2026-10-22, Raid Ledger ROK-1907 `char.professions`) | the `S9 …` lines of `/rl probe`, run on a character that has at least one profession: `GetProfessions()` slots and `GetProfessionInfo(index)` (name, skill, max, skillLine), `C_TradeSkillUI.GetProfessionInfoBySkillLineID(skillLine)`, and every `C_SkillInfo.GetSkillLineInfo` line (professions marked by SkillLine ID). One `S9 verdict: YES via <source>: Mining 75/150, …` line per source that worked, or `S9 verdict: NO` | discovery only; nothing is exported until Raid Ledger adds the field to the contract. Never expands a skill header |
 | `MailworthyAPI.v1.GetGuildExport(guildName)` (the Mailworthy addon, v0.31.0+; not a WoW API) | with Mailworthy installed and a guild template published, `/rl export char` and Raid Ledger's import preview: the guild hub's Guild contributions widget fills in after the import. Also at logout (the Companion outbox entry) | called under `pcall`; any problem leaves `data.mailworthy` out and the rest of the export is unchanged |
 | `/rl dev` probes: `DevQueue.lua` rewritten by the Companion is re-read on `/reload` (ROK-2190) | **unverified**: queue a probe with dev mode on, `/reload`: chat says `Answered 1 dev probe(s)`; `/reload` again and the Companion serves the result. The client re-reads addon files on `/reload` only when they existed at startup, hence the shipped stub | the probe stays queued until its TTL; nothing else changes |
+| `C_GuildInfo.SetMOTD(text)` from an addon button click (ROK-2459; `HasRestrictions`, `SecretArguments = "AllowedWhenUntainted"`), `CanEditMOTD()`, `C_Timer.After` | **unverified**: `/rl dev on`, `/rl dev motdtest`, click **Re-save MOTD** on a character that can edit the MOTD, out of combat; chat prints `MOTD test: ALLOWED` or `BLOCKED`; `/reload` and the Companion serves `LedgerLinkDB.dev.motdSetTest` | the test records why it did not run (`reason`) and calls nothing |
 | SavedVariables reload bug (beta) | `/rl status` / `/rl raid` after a relog | status history and recorded pulls are empty; only this session's pulls export |
 
 ## Releases

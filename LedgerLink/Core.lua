@@ -25,6 +25,10 @@ function ns.Init()
     if LedgerLinkDB.dev ~= nil and type(LedgerLinkDB.dev) ~= "table" then LedgerLinkDB.dev = nil end
     if LedgerLinkDB.dev and type(LedgerLinkDB.dev.snapshots) ~= "table" then LedgerLinkDB.dev.snapshots = {} end
     if LedgerLinkDB.dev and type(LedgerLinkDB.dev.probes) ~= "table" then LedgerLinkDB.dev.probes = {} end
+    -- DevMotdTest.lua: latest /rl dev motdtest run only.
+    if LedgerLinkDB.dev and LedgerLinkDB.dev.motdSetTest ~= nil and type(LedgerLinkDB.dev.motdSetTest) ~= "table" then
+        LedgerLinkDB.dev.motdSetTest = nil
+    end
     -- DevProbes.lua: the Companion's probe queue (DevQueue.lua) is read here, and only in dev mode.
     if ns.DevProbes then ns.DevProbes.Load() end
     if ns.Minimap then ns.Minimap.Init() end
@@ -51,6 +55,7 @@ local HELP = {
     "/rl minimap on|off - show or hide the minimap button",
     "/rl autoexport on|off - save an Export all on logout for the Raid Ledger Companion (default on)",
     "/rl dev on|off - developer snapshot and probes for the Raid Ledger Companion (default off)",
+    "/rl dev motdtest - (dev mode) a window whose button re-saves the guild MOTD unchanged (ROK-2459 test)",
     "Paste the string into Raid Ledger: your character -> Import string.",
 }
 
@@ -227,7 +232,9 @@ local function devCommand(arg)
             .. " Companion, and probes it queues run after a /reload. /rl dev off removes both.")
     elseif arg == "off" then
         dev.SetEnabled(false)
-        ns.Print("Dev mode off; saved snapshots and probe results removed.")
+        ns.Print("Dev mode off; saved snapshots, probe results and the MOTD test record removed.")
+    elseif arg == "motdtest" then
+        ns.DevMotdTest.Open()
     else
         ns.Print(dev.Enabled() and string.format("Dev mode on (%d character snapshot(s), %d probe result(s) saved)."
             .. " /rl dev off removes them.", dev.Count(), ns.DevProbes.Count())
