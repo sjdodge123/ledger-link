@@ -11,6 +11,9 @@ Blocked.MAX = 10
 --- Blocks seen this session (recorded or not): a caller compares it before and
 --- after a risky call, since the block events fire during the call itself.
 Blocked.count = 0
+--- The same, per blocked function name as the game reports it (never trimmed):
+--- DevMotdTest.lua counts only its setter's blocks.
+Blocked.byFn = {}
 -- Each blocked function is announced in chat once per session; every block is
 -- still recorded. A background read blocked on every refresh spammed chat
 -- (2026-11-11).
@@ -19,6 +22,7 @@ local announced = {}
 function Blocked.OnEvent(event, blockedAddon, fn)
     if blockedAddon ~= addonName then return end
     Blocked.count = Blocked.count + 1
+    Blocked.byFn[tostring(fn)] = (Blocked.byFn[tostring(fn)] or 0) + 1
     LedgerLinkDB.blocked = LedgerLinkDB.blocked or {}
     local list = LedgerLinkDB.blocked
     list[#list + 1] = {

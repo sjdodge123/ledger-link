@@ -12,7 +12,8 @@
 --       reason = <why it did not run, or nil>, setter = "C_GuildInfo.SetMOTD"|"GuildSetMOTD"|nil,
 --       modernPresent = bool, legacyPresent = bool, canEdit = bool|nil, restrictions = { <names> },
 --       textLength = <bytes>, ok = bool, error = <text>|nil,
---       blockedBefore = n, blockedAfter = n, blockedLater = n|nil,
+--       blockedBefore = n, blockedAfter = n, blockedLater = n|nil, -- every LedgerLink block (Blocked.count)
+--       setterBlocked = n, otherBlocked = n, -- blocks since the call naming SetMOTD / anything else
 --       motdEvent = bool, readBackMatches = bool|nil, settleSeconds = n, settledAt = <unix s>|nil,
 --   }
 --
@@ -29,6 +30,20 @@ local MAX_ERROR_BYTES = 256
 local pending -- the record of the run still settling, or nil
 
 local function blockedCount() return ns.Blocked.count end
+
+-- Blocks whose function name contains "SetMOTD" (C_GuildInfo.SetMOTD,
+-- GuildSetMOTD, or the local name below), from Blocked.byFn.
+local function setterBlocks()
+    local n = 0
+    for fn, count in pairs(ns.Blocked.byFn) do
+        if string.find(fn, "SetMOTD", 1, true) then n = n + count end
+    end
+    return n
+end
+
+-- The game names a blocked function by the name it was called under (Guild.lua:
+-- "readGuildText()"), so the setter is called as `SetMOTD` here, never via pcall directly.
+local function resave(SetMOTD, text) SetMOTD(text) end
 
 local function modernSetter()
     local api = type(C_GuildInfo) == "table" and C_GuildInfo.SetMOTD
@@ -106,15 +121,21 @@ local function finish(record, motd)
             record.readBackMatches = text == motd
         end
     end
-    local blocked = not record.ok or record.blockedLater > record.blockedBefore
+    record.setterBlocked = setterBlocks() - record.setterBlocksBefore
+    record.otherBlocked = record.blockedLater - record.blockedBefore - record.setterBlocked
+    record.setterBlocksBefore = nil
+    local blocked = not record.ok or record.setterBlocked > 0
     record.verdict = blocked and "blocked" or "allowed"
     -- /rl dev off while settling removed the table: keep nothing.
     if not (ns.DevSnapshot.Enabled() and LedgerLinkDB.dev.motdSetTest == record) then return end
     local yesNo = function(v) return v == nil and "unknown" or (v and "yes" or "no") end
-    say(string.format("%s - %s %s (GUILD_MOTD fired: %s, read back matches: %s). "
+    local other = record.otherBlocked > 0
+        and string.format(" %d other LedgerLink call(s) were blocked meanwhile, not the setter.", record.otherBlocked)
+        or ""
+    say(string.format("%s - %s %s (GUILD_MOTD fired: %s, read back matches: %s).%s "
         .. "Saved for the Companion at your next /reload.",
         string.upper(record.verdict), record.setter, blocked and "was blocked or failed" or "ran with no block",
-        yesNo(record.motdEvent), yesNo(record.readBackMatches)))
+        yesNo(record.motdEvent), yesNo(record.readBackMatches), other))
 end
 
 --- The button's OnClick: re-save the current MOTD, or record why not.
@@ -152,9 +173,10 @@ function DevMotdTest.Run()
     record.verdict = "pending"
     record.motdEvent = false
     record.blockedBefore = blockedCount()
+    record.setterBlocksBefore = setterBlocks()
     pending = record
     store(record)
-    local ok, err = pcall(setter, motd)
+    local ok, err = pcall(resave, setter, motd)
     record.ok = ok
     if not ok then record.error = errorText(err, motd) end
     record.blockedAfter = blockedCount()
