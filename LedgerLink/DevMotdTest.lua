@@ -103,6 +103,10 @@ local function gate(record)
     if record.canEdit == nil then return "CanEditMOTD() missing or failed" end
     if not record.canEdit then return "this character cannot edit the MOTD" end
     if not ns.Guild.TextLoadedNow() then return "guild text not loaded yet (wait for the roster, then retry)" end
+    -- Never re-save a MOTD read before the server sent it: "" would clear the real one.
+    if not ns.Guild.MotdSeenNow() then
+        return "GUILD_MOTD not received this session; nothing was changed (log out and back in, then retry)"
+    end
     if not (modernSetter() or legacySetter()) then return "no MOTD setter (C_GuildInfo.SetMOTD, GuildSetMOTD)" end
     return nil
 end
@@ -158,6 +162,10 @@ function DevMotdTest.Run()
             reason = "the MOTD read was blocked"
         elseif type(motd) ~= "string" then
             reason = "could not read the current MOTD"
+        elseif motd == "" then
+            -- Re-saving "" would CLEAR a MOTD that has not loaded yet: never.
+            reason = "the MOTD read is empty, it may not have loaded yet; nothing was changed"
+                .. " (open the guild window and try again)"
         end
     end
     if reason then

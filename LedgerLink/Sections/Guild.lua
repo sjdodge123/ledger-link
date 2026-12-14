@@ -177,6 +177,9 @@ end
 -- it; so does a different guild name. Never persisted: a /reload or a relog
 -- (after a disconnect) starts unloaded.
 local textLoadedFor, textLoadedBy
+-- The guild GUILD_MOTD itself named this session (a roster update can open the
+-- gate first, while the MOTD still reads ""). Only /rl dev motdtest needs it.
+local motdSeenFor
 
 local function markTextLoaded(signal)
     local name = inGuildNow() and liveName() or nil
@@ -191,6 +194,13 @@ end
 function Guild.TextLoadedNow()
     local name = liveName()
     return name ~= nil and textLoaded(name)
+end
+
+--- Whether GUILD_MOTD itself has arrived for this guild this session (not only
+--- a roster update): before it, the MOTD may read "" though the guild has one.
+function Guild.MotdSeenNow()
+    local name = liveName()
+    return name ~= nil and motdSeenFor == name and Guild.TextLoadedNow()
 end
 
 --- /rl dev motdtest (DevMotdTest.lua): the MOTD through the export's own read
@@ -374,7 +384,7 @@ local function reconcile()
         Guild.Refresh(true)
     else
         Guild.cache, refreshedAt = nil, nil
-        textLoadedFor, textLoadedBy = nil, nil
+        textLoadedFor, textLoadedBy, motdSeenFor = nil, nil, nil
     end
 end
 
@@ -384,7 +394,7 @@ function Guild.OnEvent(event, unit)
             if rosterCount() > 0 then
                 markTextLoaded("GUILD_ROSTER_UPDATE")
             else
-                textLoadedFor, textLoadedBy = nil, nil -- the client dropped the guild data
+                textLoadedFor, textLoadedBy, motdSeenFor = nil, nil, nil -- the client dropped the guild data
             end
             Guild.Refresh(false)
         end
@@ -397,6 +407,7 @@ function Guild.OnEvent(event, unit)
         -- The server sent the Message of the Day ("" = an officer cleared it).
         if leavingWorld then return end
         markTextLoaded("GUILD_MOTD")
+        motdSeenFor = inGuildNow() and liveName() or nil
         Guild.Refresh(true)
     elseif event == "PLAYER_GUILD_UPDATE" then
         if leavingWorld or (unit ~= nil and unit ~= "player") then return end

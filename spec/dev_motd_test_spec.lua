@@ -27,6 +27,7 @@ describe("/rl dev motdtest", function()
     before_each(function()
         ns = loadAddon()
         ns.Guild.OnEvent("GUILD_ROSTER_UPDATE") -- the guild text has loaded
+        ns.Guild.OnEvent("GUILD_MOTD")
         for k, v in pairs(_G.C_GuildInfo) do saved[k] = v end
         sets, legacySets, timers, setBehaviour = {}, {}, {}, nil
         _G.C_GuildInfo.SetMOTD = function(text)
@@ -96,6 +97,30 @@ describe("/rl dev motdtest", function()
             assert.is_truthy(printedWith("MOTD test: skipped"))
         end)
     end
+
+    it("an empty MOTD read never reaches the setter (it would clear the real one)", function()
+        WowStub.state.guildMotd = ""
+        click()
+        assert.same({}, sets)
+        assert.same({}, legacySets)
+        assert.equal("skipped", record().verdict)
+        assert.is_truthy(record().reason:find("empty", 1, true))
+        assert.is_truthy(printedWith("MOTD test: skipped - the MOTD read is empty"))
+    end)
+
+    it("roster loaded before GUILD_MOTD: the setter is never called", function()
+        ns = loadAddon()
+        ns.HandleSlash("dev on")
+        ns.Guild.OnEvent("GUILD_ROSTER_UPDATE") -- opens the text gate, GUILD_MOTD not yet
+        assert.is_true(ns.Guild.TextLoadedNow())
+        click()
+        assert.same({}, sets)
+        assert.equal("skipped", record().verdict)
+        assert.is_truthy(record().reason:find("GUILD_MOTD not received", 1, true))
+        ns.Guild.OnEvent("GUILD_MOTD")
+        click()
+        assert.same({ WowStub.state.guildMotd }, sets)
+    end)
 
     it("allowed: calls SetMOTD once with the exact current text and records the outcome", function()
         local motd = WowStub.state.guildMotd
