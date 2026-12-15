@@ -108,18 +108,60 @@ describe("/rl dev motdtest", function()
         assert.is_truthy(printedWith("MOTD test: skipped - the MOTD read is empty"))
     end)
 
-    it("roster loaded before GUILD_MOTD: the setter is never called", function()
+    -- ROK-2459 live report: the login GUILD_MOTD was not credited to the guild,
+    -- so every click skipped though the MOTD read fine.
+    local function rosterOnly() -- a fresh session: roster loaded, GUILD_MOTD never seen
         ns = loadAddon()
         ns.HandleSlash("dev on")
-        ns.Guild.OnEvent("GUILD_ROSTER_UPDATE") -- opens the text gate, GUILD_MOTD not yet
+        ns.Guild.OnEvent("GUILD_ROSTER_UPDATE")
         assert.is_true(ns.Guild.TextLoadedNow())
+        assert.is_false(ns.Guild.MotdSeenNow())
+    end
+
+    it("GUILD_MOTD never seen, non-empty read: calls the setter once with that exact text", function()
+        rosterOnly()
+        local motd = WowStub.state.guildMotd
+        click()
+        assert.same({ motd }, sets)
+        assert.same({}, legacySets)
+        assert.is_nil(record().reason)
+        settle()
+        assert.equal("allowed", record().verdict)
+        assert.equal(#motd, record().textLength)
+        assert.is_truthy(printedWith("GUILD_MOTD seen before the run: no"))
+    end)
+
+    it("GUILD_MOTD never seen, empty read: skips and calls no setter", function()
+        rosterOnly()
+        WowStub.state.guildMotd = ""
         click()
         assert.same({}, sets)
+        assert.same({}, legacySets)
         assert.equal("skipped", record().verdict)
-        assert.is_truthy(record().reason:find("GUILD_MOTD not received", 1, true))
-        ns.Guild.OnEvent("GUILD_MOTD")
+        assert.is_truthy(record().reason:find("reads empty and the game has not confirmed it", 1, true))
+        assert.is_truthy(record().reason:find("open the guild window", 1, true))
+        WowStub.state.guildMotd = nil
         click()
-        assert.same({ WowStub.state.guildMotd }, sets)
+        assert.same({}, sets)
+        assert.is_truthy(record().reason:find("has not confirmed it", 1, true))
+    end)
+
+    it("GUILD_MOTD seen, empty read: still skipped as before", function()
+        assert.is_true(ns.Guild.MotdSeenNow())
+        WowStub.state.guildMotd = ""
+        click()
+        assert.same({}, sets)
+        assert.is_truthy(record().reason:find("the MOTD read is empty", 1, true))
+    end)
+
+    it("a blocked MOTD read skips and calls no setter", function()
+        rosterOnly()
+        ns.Guild.ReadMotd = function() return nil, true end
+        click()
+        assert.same({}, sets)
+        assert.same({}, legacySets)
+        assert.equal("skipped", record().verdict)
+        assert.is_truthy(record().reason:find("read was blocked", 1, true))
     end)
 
     it("allowed: calls SetMOTD once with the exact current text and records the outcome", function()
@@ -150,6 +192,7 @@ describe("/rl dev motdtest", function()
         assert.equal("1.60.1.70009", r.build)
         assert.is_number(r.at)
         assert.is_truthy(printedWith("MOTD test: ALLOWED"))
+        assert.is_truthy(printedWith("GUILD_MOTD seen before the run: yes"))
     end)
 
     it("uses the legacy GuildSetMOTD only when C_GuildInfo.SetMOTD is missing", function()
