@@ -218,6 +218,7 @@ function MotdPrompt.Check(reason)
     local id = idOf(entry)
     if settled == id and not FORCED[reason] then return settledAs end
     local status = compare(entry)
+    settled = nil -- an answer that could not be refreshed is no answer: the retries must compare again
     if status == "waiting" or status == "loading" then
         wait()
     elseif status == "norights" then

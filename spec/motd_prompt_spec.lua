@@ -776,6 +776,19 @@ describe("guild MOTD prompt", function()
             assert.is_false(promptShown())
         end)
 
+        it("a MOTD change during combat is compared again when combat ends", function()
+            WowStub.state.guildMotd = WANTED
+            login() -- in step: nothing shown
+            WowStub.state.inCombat = true
+            WowStub.state.guildMotd = "Changed by another officer"
+            motdArrives() -- cannot be read in combat
+            assert.equal(0, announced())
+            WowStub.state.inCombat = false
+            ns.MotdPrompt.OnEvent("PLAYER_REGEN_ENABLED")
+            assert.equal(1, announced())
+            assert.is_true(promptShown())
+        end)
+
         it("moving to another guild the inbox also names never shows the old guild's text", function()
             _G.RaidLedgerInbox = read(FIXTURES .. "max-guilds.json")
             loadUi(false)
