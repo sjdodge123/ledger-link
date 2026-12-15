@@ -22,6 +22,7 @@ data, compresses it, and shows it in a box you copy from.
 /rl autoexport on|off  save an Export all on logout for the Raid Ledger Companion (default on)
 /rl ruleset normal|pvp|rp|rppvp|hardcore     tell the export your ruleset (Hardcore and RP-PvP realms are detected automatically)
 /rl region us|eu|kr|tw|cn   override the region; only used when the game doesn't report one (beta), where it is otherwise guessed from the game language. Raid Ledger has no China region: cn exports won't import
+/rl motd             review the guild Message of the Day Raid Ledger wants (officers; see below)
 /rl status           last export times + recorded pull count
 /rl probe            all beta checks in one copyable report (for bug reports)
 /rl dev on|off       developer snapshot + Companion probes for the Raid Ledger Companion (default off); /rl dev shows its state
@@ -91,6 +92,43 @@ while you play is **run** after one `/reload` and **reaches the Companion** at
 the next one (or at logout); chat says how many were answered.
 
 **MOTD set test (`/rl dev motdtest`, Raid Ledger ROK-2459 spike).** Dev mode only: opens a small window whose button re-saves the guild MOTD unchanged with `C_GuildInfo.SetMOTD` (the legacy `GuildSetMOTD` only if that is missing), only when `CanEditMOTD()` is true, `GUILD_MOTD` has arrived this session, the MOTD read is not empty (re-saving `""` would clear it) and no addon restriction is on, and keeps the latest result as `LedgerLinkDB.dev.motdSetTest` (verdict, setter, pcall result, block counts: `setterBlocked` decides the verdict, `otherBlocked` counts unrelated LedgerLink blocks in the 3 s window, `GUILD_MOTD`, read-back match, the text's length; never the text). `/rl dev off` removes it.
+
+**Guild MOTD prompt (Raid Ledger ROK-2461).** When a hub editor changes a guild's
+Message of the Day on Raid Ledger, the Raid Ledger Companion writes the wanted
+text into `Inbox.lua` (contract `contract/ledgerlink-inbox/v1/`). At login, and
+on each later `GUILD_MOTD`, the addon compares it with the in-game MOTD, byte
+for byte. If they differ **and your character can edit the MOTD**
+(`CanEditMOTD()`), you get one chat line, the minimap button lights up and a
+small prompt shows the new text with **Update MOTD** and **Not now**.
+
+- **Nothing is ever set without your click.** No event, timer or command calls
+  the setter; only the **Update MOTD** button does, after checking your rights,
+  your guild and the game's addon restrictions again.
+- A character that cannot edit the MOTD sees nothing at all.
+- One prompt per login per text version. **Not now** (or closing the prompt)
+  waits for your next login or a newer text; a `/reload` does not bring it back.
+  `/rl motd` reopens it whenever you like. The addon stores only the guild key
+  and the text's version hash (`LedgerLinkDB.motdPrompt`), never the text.
+- In combat or under another addon restriction the prompt waits (it re-checks
+  every 10 seconds; that timer never sets anything).
+- `Inbox.lua` is read as data: the string is JSON-decoded inside `pcall`, never
+  run as Lua, and anything that is not exactly the pinned shape (an unknown key,
+  a control character, more than 255 characters, two entries for one guild)
+  means "nothing wanted", silently. `/rl probe` has an `inbox:` line saying why.
+- **How the click applies it** is one switch, `MotdApply.APPLY`, printed by
+  `/rl probe` (`motd apply: ...`):
+  - `"direct"`: the click calls `C_GuildInfo.SetMOTD` (the legacy `GuildSetMOTD`
+    only if that is missing). If the game blocks or refuses it, the same click
+    falls back to the path below and says so once.
+  - `"blizzard"` (the default until the ROK-2459 test below answers "allowed"):
+    the click opens a copy box with the text and arms Blizzard's own MOTD editor,
+    so when you open the Guild window (J) and click **Edit** by the Message of
+    the Day within 10 minutes, the new text is already in the box; press
+    **Accept**. The addon does not open Blizzard's editor itself: on Forever
+    that function moves keyboard focus, which is what got the addon blocked and
+    crashed the beta client.
+- After the MOTD changes, the game's `GUILD_MOTD` re-runs the compare, and your
+  next export (or the logout auto-export) carries the new text to Raid Ledger.
 
 **Guild export.** Officer notes are never read or exported, whatever your rank
 (`canViewOfficerNote` is always `false`). Public notes are left out unless you
@@ -394,6 +432,7 @@ a clear "please report this" message), but none is confirmed on Forever yet:
 | `MailworthyAPI.v1.GetGuildExport(guildName)` (the Mailworthy addon, v0.31.0+; not a WoW API) | with Mailworthy installed and a guild template published, `/rl export char` and Raid Ledger's import preview: the guild hub's Guild contributions widget fills in after the import. Also at logout (the Companion outbox entry) | called under `pcall`; any problem leaves `data.mailworthy` out and the rest of the export is unchanged |
 | `/rl dev` probes: `DevQueue.lua` rewritten by the Companion is re-read on `/reload` (ROK-2190) | **unverified**: queue a probe with dev mode on, `/reload`: chat says `Answered 1 dev probe(s)`; `/reload` again and the Companion serves the result. The client re-reads addon files on `/reload` only when they existed at startup, hence the shipped stub | the probe stays queued until its TTL; nothing else changes |
 | `C_GuildInfo.SetMOTD(text)` from an addon button click (ROK-2459; `HasRestrictions`, `SecretArguments = "AllowedWhenUntainted"`), `CanEditMOTD()`, `C_Timer.After` | **unverified**: `/rl dev on`, `/rl dev motdtest`, click **Re-save MOTD** on a character that can edit the MOTD, out of combat; chat prints `MOTD test: ALLOWED` or `BLOCKED`; `/reload` and the Companion serves `LedgerLinkDB.dev.motdSetTest` | the test records why it did not run (`reason`) and calls nothing |
+| Guild MOTD prompt (ROK-2461) | **unverified in game**: (1) `PLAYER_ENTERING_WORLD` passes `isInitialLogin`, `isReloadingUi`; (2) `GUILD_MOTD` is not re-sent on `/reload`; (3) Blizzard's MOTD editor is `CommunitiesGuildTextEditFrame`, opened by `CommunitiesGuildTextEditFrame_SetType(frame, "motd", ...)` (read in the 1.60.1.71427 UI source, `Blizzard_Communities/GuildInfo.lua`, not run), `hooksecurefunc` on it works from an addon and its **Accept** still sets the MOTD after the hook replaced the box's text; (4) the game stores `\n`, `\r` and `|` codes in a MOTD unchanged; (5) `GetGuildInfo` reports a non-ASCII guild name in the case Raid Ledger stored. Check with `/rl probe` (`inbox:` and `motd apply:` lines) and the steps in the PR | (1) a missing flag counts as a login: one extra prompt after a `/reload`; (2) an empty MOTD read before `GUILD_MOTD` is "unknown", never compared; (3) the copy box is always shown too; (4) the texts never match, so the prompt returns at each login; (5) no match, nothing shown |
 | SavedVariables reload bug (beta) | `/rl status` / `/rl raid` after a relog | status history and recorded pulls are empty; only this session's pulls export |
 
 ## Releases

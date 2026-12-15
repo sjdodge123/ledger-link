@@ -81,11 +81,10 @@ function Minimap_.Init()
     if not button then create() end
     place()
     if settings().hide then button:Hide() else button:Show() end
-    if attention then button:LockHighlight() else button:UnlockHighlight() end
 end
 
 --- Light the button (its hover highlight stays on) with `line` added to its
---- tooltip, or pass nil to put it back. Survives Init and /rl minimap on|off.
+--- tooltip, or pass nil to put it back. /rl minimap on|off does not change it.
 function Minimap_.SetAttention(line)
     attention = type(line) == "string" and line or nil
     if not button then return end
