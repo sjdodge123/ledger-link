@@ -1337,6 +1337,8 @@ function Probe.Report()
     lines[#lines + 1] = Probe.CacheLine()
     lines[#lines + 1] = ns.Guild.TextStateLine()
     lines[#lines + 1] = ns.Blocked.RestrictionLine()
+    lines[#lines + 1] = ns.MotdInbox.ProbeLine()
+    lines[#lines + 1] = ns.MotdApply.ProbeLine()
     for _, line in ipairs(ns.Blocked.Lines()) do lines[#lines + 1] = line end
     for _, spec in ipairs(CALLS) do lines[#lines + 1] = describeCall(spec) end
     for _, path in ipairs(PRESENCE) do

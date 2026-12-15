@@ -10,6 +10,7 @@ Minimap_.ICON = "Interface\\AddOns\\LedgerLink\\Textures\\Minimap"
 Minimap_.DEFAULT_ANGLE = 225
 
 local button
+local attention -- the tooltip line while the button is lit (MotdPrompt.lua), or nil
 
 local function settings()
     LedgerLinkDB.minimap = type(LedgerLinkDB.minimap) == "table" and LedgerLinkDB.minimap or {}
@@ -40,6 +41,7 @@ local function showTooltip(self)
     GameTooltip:AddLine("Click: open the panel. Drag: move this button.", 1, 1, 1)
     GameTooltip:AddLine("Ruleset: " .. ns.Identity.RulesetText(), 1, 1, 1)
     GameTooltip:AddLine(string.format("Recorded boss pulls: %d", #ns.Raid.Pulls()), 1, 1, 1)
+    if attention then GameTooltip:AddLine(attention, 1, 0.82, 0) end
     GameTooltip:Show()
 end
 
@@ -79,6 +81,14 @@ function Minimap_.Init()
     if not button then create() end
     place()
     if settings().hide then button:Hide() else button:Show() end
+end
+
+--- Light the button (its hover highlight stays on) with `line` added to its
+--- tooltip, or pass nil to put it back. /rl minimap on|off does not change it.
+function Minimap_.SetAttention(line)
+    attention = type(line) == "string" and line or nil
+    if not button then return end
+    if attention then button:LockHighlight() else button:UnlockHighlight() end
 end
 
 function Minimap_.SetShown(shown)

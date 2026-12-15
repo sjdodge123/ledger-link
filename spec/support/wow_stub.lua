@@ -240,7 +240,14 @@ local function newWidget(kind, name)
         if key == "SetText" then return function(_, t) self.text = t end end
         if key == "GetText" then return function() return self.text end end
         if key == "Show" then return function() self.shown = true end end
-        if key == "Hide" then return function() self.shown = false end end
+        if key == "Hide" then
+            -- As the client does: OnHide fires when a shown frame is hidden.
+            return function()
+                local was = self.shown
+                self.shown = false
+                if was and self.scripts.OnHide then self.scripts.OnHide(self) end
+            end
+        end
         if key == "IsShown" then return function() return self.shown end end
         if key == "SetChecked" then return function(_, v) self.checked = not not v end end
         if key == "GetChecked" then return function() return self.checked end end

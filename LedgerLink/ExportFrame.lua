@@ -12,7 +12,7 @@ ns.ExportFrame = ExportFrame
 
 local frame, editBox, title, sizeLabel, pageLabel, hintLabel, prevButton, nextButton
 local currentText = ""
-local pages, pageIndex, currentSection, footer = {}, 1, "", nil
+local pages, pageIndex, currentSection, footer, titleText = {}, 1, "", nil, nil
 
 --- Shown above a multi-page export.
 ExportFrame.PAGE_HINT = "Copy every page (Next >). Raid Ledger accepts all pages pasted into one box, in any order."
@@ -72,8 +72,8 @@ local function render()
     local count = #pages
     currentText = pages[pageIndex] or ""
     local paged = count > 1
-    title:SetText(currentSection == "all" and "Ledger Link - export all"
-        or ("Ledger Link - " .. currentSection .. " export"))
+    title:SetText(titleText or (currentSection == "all" and "Ledger Link - export all"
+        or ("Ledger Link - " .. currentSection .. " export")))
     pageLabel:SetText(paged and string.format("Page %d/%d", pageIndex, count) or "")
     setShown(pageLabel, paged)
     setShown(hintLabel, paged)
@@ -90,11 +90,12 @@ ExportFrame.DEFAULT_FOOTER = "Click the text, Ctrl+C, then paste into Raid Ledge
 ExportFrame.ALL_FOOTER = "Click the text, Ctrl+C, then paste it all at once into Raid Ledger -> Import string"
 
 --- Show one string, or a list of page strings, for `section`; the (first)
---- page is pre-selected for Ctrl+C. `footerText` replaces the default hint.
-function ExportFrame.Show(section, textOrPages, footerText)
+--- page is pre-selected for Ctrl+C. `footerText` replaces the default hint and
+--- `windowTitle` the "<section> export" title (MotdPrompt.lua's copy box).
+function ExportFrame.Show(section, textOrPages, footerText, windowTitle)
     if not frame then create() end
     pages = type(textOrPages) == "table" and textOrPages or { textOrPages }
-    pageIndex, currentSection, footer = 1, section, footerText
+    pageIndex, currentSection, footer, titleText = 1, section, footerText, windowTitle
     -- One window at a time: the panel steps aside for the export.
     if ns.Panel then ns.Panel.Hide() end
     frame:Show()
@@ -122,6 +123,11 @@ end
 
 function ExportFrame.GetFooter()
     return footer or ExportFrame.DEFAULT_FOOTER
+end
+
+--- The window title as shown.
+function ExportFrame.GetTitle()
+    return title and title:GetText() or ""
 end
 
 function ExportFrame.GetPageLabel()

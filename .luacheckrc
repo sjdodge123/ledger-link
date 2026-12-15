@@ -29,8 +29,8 @@ read_globals = {
     "GetNumGuildMembers", "GetGuildRosterInfo", "GetGuildRosterLastOnline", "C_GuildInfo", "issecretvalue",
     -- addon restrictions (12.0-era clients; may be missing)
     "C_RestrictedActions",
-    -- /rl dev motdtest (ROK-2459 spike; each may be missing)
-    "CanEditMOTD", "GuildSetMOTD", "C_Timer",
+    -- /rl dev motdtest (ROK-2459 spike) and the MOTD prompt (ROK-2461); each may be missing
+    "CanEditMOTD", "GuildSetMOTD", "C_Timer", "hooksecurefunc",
     -- char section, Mailworthy guild contributions (ROK-2148; the Mailworthy addon's API)
     "MailworthyAPI",
     -- raid section
