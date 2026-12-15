@@ -203,6 +203,12 @@ function Guild.MotdSeenNow()
     return name ~= nil and motdSeenFor == name and Guild.TextLoadedNow()
 end
 
+--- Whether a guild text read may be tried now (MotdPrompt.lua): no addon
+--- restriction is on and no read was blocked in the last TEXT_RETRY_SECONDS.
+function Guild.TextReadable()
+    return textReadable()
+end
+
 --- /rl dev motdtest (DevMotdTest.lua): the MOTD through the export's own read
 --- path, unclipped in practice (the game caps it far below 4096). Returns
 --- (text or nil, blocked). Callers check Blocked.ActiveRestrictions() first.
@@ -388,6 +394,12 @@ local function reconcile()
     end
 end
 
+-- MotdPrompt.lua compares the wanted MOTD after this file has updated its own
+-- state for the event (it never sets anything from here).
+local function checkMotdPrompt(event)
+    if ns.MotdPrompt then ns.MotdPrompt.Check(event) end
+end
+
 function Guild.OnEvent(event, unit)
     if event == "GUILD_ROSTER_UPDATE" then
         if not leavingWorld then
@@ -397,6 +409,7 @@ function Guild.OnEvent(event, unit)
                 textLoadedFor, textLoadedBy, motdSeenFor = nil, nil, nil -- the client dropped the guild data
             end
             Guild.Refresh(false)
+            checkMotdPrompt(event)
         end
         if pending then
             local done = pending
@@ -409,14 +422,17 @@ function Guild.OnEvent(event, unit)
         markTextLoaded("GUILD_MOTD")
         motdSeenFor = inGuildNow() and liveName() or nil
         Guild.Refresh(true)
+        checkMotdPrompt(event)
     elseif event == "PLAYER_GUILD_UPDATE" then
         if leavingWorld or (unit ~= nil and unit ~= "player") then return end
         reconcile()
+        checkMotdPrompt(event)
     elseif event == "PLAYER_ENTERING_WORLD" then
         -- Also catches a guild left during the loading screen, whose
         -- PLAYER_GUILD_UPDATE was ignored above.
         leavingWorld = false
         reconcile()
+        checkMotdPrompt(event)
     elseif event == "PLAYER_LEAVING_WORLD" then
         leavingWorld = true -- first: this read must not trust a "" text (readBoxes)
         Guild.Refresh(true) -- the last chance to read it before logout

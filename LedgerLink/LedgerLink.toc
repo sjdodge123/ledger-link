@@ -29,6 +29,8 @@ Inbox.lua
 MotdInbox.lua
 Panel.lua
 Minimap.lua
+MotdApply.lua
+MotdPrompt.lua
 Sections\Char.lua
 Sections\Guild.lua
 Sections\Raid.lua

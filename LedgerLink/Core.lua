@@ -58,6 +58,7 @@ local HELP = {
     "/rl probe - beta checks in one copyable report (paste it to the addon developer)",
     "/rl minimap on|off - show or hide the minimap button",
     "/rl autoexport on|off - save an Export all on logout for the Raid Ledger Companion (default on)",
+    "/rl motd - review the guild Message of the Day Raid Ledger wants",
     "/rl dev on|off - developer snapshot and probes for the Raid Ledger Companion (default off)",
     "/rl dev motdtest - (dev mode) a window whose button re-saves the guild MOTD unchanged (ROK-2459 test)",
     "Paste the string into Raid Ledger: your character -> Import string.",
@@ -269,6 +270,8 @@ function ns.HandleSlash(msg)
         minimapCommand(rest)
     elseif cmd == "autoexport" then
         setAutoExport(rest)
+    elseif cmd == "motd" then
+        ns.MotdPrompt.Open()
     elseif cmd == "dev" then
         devCommand(rest)
     else
