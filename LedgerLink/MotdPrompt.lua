@@ -26,6 +26,10 @@ ns.MotdPrompt = MotdPrompt
 MotdPrompt.WAIT_SECONDS = 10
 --- Guilds remembered in LedgerLinkDB.motdPrompt (the oldest is dropped).
 MotdPrompt.MAX_STORED = 20
+--- An empty MOTD read with no GUILD_MOTD yet is given this long for the event to
+--- arrive, then taken as the real (empty) MOTD: a guild that has no MOTD gets no
+--- GUILD_MOTD at login, and it is the first guild the hub's text is for.
+MotdPrompt.EMPTY_GRACE_SECONDS = 8
 --- A setter block reported this long after the click still counts as its block.
 MotdPrompt.LATE_BLOCK_SECONDS = 5
 
@@ -59,6 +63,7 @@ local current               -- the inbox entry on offer (wanted, and different i
 local session = {}          -- [guild key | sha] = "shown" | "quiet" | "dismissed" | "applied"
 local settled, settledAs    -- the id whose compare has an answer, and the answer
 local waiting = false       -- the WAIT_SECONDS timer is pending
+local emptyFor, emptySince  -- the id whose MOTD read "" before any GUILD_MOTD, and since when
 local directFailed = false  -- the direct setter failed this session: later clicks skip it
 local blockedSaid = false
 local lastDirect            -- { id, at } of the latest direct apply, for a block that lands late
@@ -74,7 +79,9 @@ local function wantedEntry()
 end
 
 -- "waiting": an addon restriction or a blocked read (try again later);
--- "norights"; "unknown": the game has not sent the MOTD yet; "same"; "differs".
+-- "loading": the MOTD reads "" and GUILD_MOTD may still be on its way (try
+-- again later); "norights"; "unknown": the guild text has not loaded; "same";
+-- "differs".
 -- The MOTD is compared byte for byte, with no normalisation: Raid Ledger clears
 -- "in game is behind" only when a report equals its text exactly.
 local function compare(entry)
@@ -85,8 +92,14 @@ local function compare(entry)
     local text, blocked = ns.Guild.ReadMotd()
     if blocked then return "waiting" end
     if type(text) ~= "string" then return "unknown" end
-    -- Before GUILD_MOTD the MOTD can read "" though the guild has one: never act on a guessed "".
-    if text == "" and not ns.Guild.MotdSeenNow() then return "unknown" end
+    if text == "" and not ns.Guild.MotdSeenNow() then
+        -- Before GUILD_MOTD the MOTD can read "" though the guild has one. Wait for
+        -- the event; if it does not come, the guild has no MOTD (the guild export
+        -- trusts the same "" once the roster has loaded).
+        local id = idOf(entry)
+        if emptyFor ~= id then emptyFor, emptySince = id, now() end
+        if now() - emptySince < MotdPrompt.EMPTY_GRACE_SECONDS then return "loading" end
+    end
     return text == entry.motd and "same" or "differs"
 end
 
@@ -193,7 +206,7 @@ end
 
 --- Compare the wanted MOTD with the game's and show, keep or take down the
 --- prompt. Never sets anything. Returns "none" (nothing wanted for this guild),
---- "waiting", "norights", "unknown", "same" or "differs".
+--- "waiting", "loading", "norights", "unknown", "same" or "differs".
 function MotdPrompt.Check(reason)
     local entry = wantedEntry()
     if not entry then
@@ -205,7 +218,7 @@ function MotdPrompt.Check(reason)
     local id = idOf(entry)
     if settled == id and not FORCED[reason] then return settledAs end
     local status = compare(entry)
-    if status == "waiting" then
+    if status == "waiting" or status == "loading" then
         wait()
     elseif status == "norights" then
         withdraw()
@@ -286,7 +299,7 @@ function MotdPrompt.Open()
         present(current)
     elseif status == "waiting" then
         ns.Print(TEXT.restricted)
-    elseif status == "unknown" then
+    elseif status == "unknown" or status == "loading" then
         ns.Print(TEXT.notLoaded)
     elseif status == "norights" or (status == "none" and #ns.Blocked.ActiveRestrictions() == 0 and not Apply.CanEdit()) then
         ns.Print(TEXT.noRights)

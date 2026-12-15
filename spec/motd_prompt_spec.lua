@@ -172,9 +172,44 @@ describe("guild MOTD prompt", function()
             rosterArrives() -- the gate opens, but "" may just mean "not sent yet"
             assert.equal(0, announced())
             assert.is_false(promptShown())
-            motdArrives() -- now "" is the real MOTD
+            assert.equal(1, #timers)
+            WowStub.state.guildMotd = WANTED -- the server sends it: the guild was in step all along
+            motdArrives()
+            WowStub.state.serverTime = WowStub.state.serverTime + 60
+            runTimers()
+            assert.equal(0, announced())
+            assert.is_false(promptShown())
+        end)
+
+        it("a guild with no MOTD gets no GUILD_MOTD: after a short wait the empty MOTD is taken as real", function()
+            WowStub.state.guildMotd = ""
+            ns.MotdApply.APPLY = "direct"
+            enterWorld(true, false)
+            rosterArrives()
+            rosterArrives()
+            assert.equal(1, #timers)
+            WowStub.state.serverTime = WowStub.state.serverTime + ns.MotdPrompt.EMPTY_GRACE_SECONDS - 1
+            runTimers() -- too early: asked again
+            assert.equal(0, announced())
+            assert.equal(1, #timers)
+            WowStub.state.serverTime = WowStub.state.serverTime + 1
+            runTimers()
             assert.equal(1, announced())
             assert.is_true(promptShown())
+            assert.equal(0, #timers)
+            assert.same({}, sets) -- the wait decided to show the prompt, nothing more
+            click()
+            assert.same({ WANTED }, sets)
+        end)
+
+        it("an empty MOTD the server did send (GUILD_MOTD) is compared at once", function()
+            WowStub.state.guildMotd = ""
+            login()
+            assert.equal(1, announced())
+            assert.is_true(promptShown())
+            runTimers() -- the wait the roster update started finds the answer already there
+            assert.equal(1, announced())
+            assert.equal(0, #timers)
         end)
 
         it("does not need GUILD_MOTD once a roster update lets a non-empty MOTD be read", function()
@@ -786,6 +821,10 @@ describe("guild MOTD prompt", function()
             enterWorld(true, false)
             ns.HandleSlash("motd")
             assert.equal(1, printedCount(T.notLoaded))
+            WowStub.state.guildMotd = ""
+            rosterArrives() -- the MOTD reads "" and GUILD_MOTD may still come
+            ns.HandleSlash("motd")
+            assert.equal(2, printedCount(T.notLoaded))
             WowStub.state.inCombat = true
             ns.HandleSlash("motd")
             assert.equal(1, printedCount(T.restricted))
