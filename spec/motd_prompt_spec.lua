@@ -202,6 +202,23 @@ describe("guild MOTD prompt", function()
             assert.same({ WANTED }, sets)
         end)
 
+        it("after a /reload an empty read with no GUILD_MOTD is never trusted", function()
+            WowStub.state.guildMotd = ""
+            enterWorld(false, true)
+            rosterArrives()
+            assert.equal(0, #timers)
+            WowStub.state.serverTime = WowStub.state.serverTime + 600
+            rosterArrives()
+            runTimers()
+            assert.equal(0, announced())
+            assert.is_false(promptShown())
+            assert.same({}, LedgerLinkDB.motdPrompt)
+            ns.HandleSlash("motd")
+            assert.equal(1, printedCount(T.notLoaded))
+            motdArrives() -- an officer cleared it while we watched: now "" is real
+            assert.equal(1, announced())
+        end)
+
         it("an empty MOTD the server did send (GUILD_MOTD) is compared at once", function()
             WowStub.state.guildMotd = ""
             login()
@@ -448,7 +465,7 @@ describe("guild MOTD prompt", function()
             ns.HandleSlash("motd")
             notNow()
             ns.HandleSlash("motd")
-            WowStub.frames.LedgerLinkMotdPrompt.scripts.OnHide()
+            WowStub.frames.LedgerLinkMotdPrompt:Hide()
             ns.HandleSlash("probe")
             ns.MotdApply.events.scripts.OnEvent(ns.MotdApply.events, "ADDON_LOADED", "Blizzard_Communities")
             loadUi(true)
@@ -742,11 +759,23 @@ describe("guild MOTD prompt", function()
         it("closing the prompt (its X or Escape) counts as Not now", function()
             login()
             local f = WowStub.frames.LedgerLinkMotdPrompt
-            f:Hide()
-            f.scripts.OnHide()
+            f:Hide() -- fires OnHide, as the client does
             assert.is_false(lit())
             motdArrives()
             assert.is_false(promptShown())
+            ns.HandleSlash("motd")
+            assert.is_true(promptShown())
+        end)
+
+        it("hiding the whole UI (the prompt's own shown flag stays on) is not Not now", function()
+            login()
+            local f = WowStub.frames.LedgerLinkMotdPrompt
+            f.scripts.OnHide(f) -- a parent was hidden: f:IsShown() is still true
+            assert.is_true(lit())
+            assert.is_true(promptShown())
+            ns.MotdApply.APPLY = "direct"
+            click()
+            assert.same({ WANTED }, sets)
         end)
     end)
 
@@ -844,11 +873,12 @@ describe("guild MOTD prompt", function()
             assert.equal(0, printedCount(T.same))
         end)
 
-        it("says the MOTD matches when nothing is wanted for this guild", function()
+        it("says nothing is waiting when the inbox has no entry for this guild", function()
             WowStub.state.guild = "Night Shift"
             login()
             ns.HandleSlash("motd")
-            assert.equal(1, printedCount(T.same))
+            assert.equal(1, printedCount(T.none))
+            assert.equal(0, printedCount(T.same))
         end)
 
         it("reopens a prompt held back after a /reload", function()

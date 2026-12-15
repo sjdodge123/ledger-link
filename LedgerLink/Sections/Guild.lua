@@ -409,13 +409,13 @@ function Guild.OnEvent(event, unit)
                 textLoadedFor, textLoadedBy, motdSeenFor = nil, nil, nil -- the client dropped the guild data
             end
             Guild.Refresh(false)
-            checkMotdPrompt(event)
         end
         if pending then
             local done = pending
             pending = nil
             done()
         end
+        if not leavingWorld then checkMotdPrompt(event) end -- last: the export above never waits on it
     elseif event == "GUILD_MOTD" then
         -- The server sent the Message of the Day ("" = an officer cleared it).
         if leavingWorld then return end

@@ -110,7 +110,7 @@ function MotdInbox.Parse(text)
     for _, entry in ipairs(guilds) do
         if not shaped(entry) then return {}, 0, "an entry is not the pinned shape" end
         local id = entry.hubGuildId
-        if id ~= math.floor(id) or id < 1 or id > 2 ^ 53 then return {}, 0, "a hubGuildId is not a positive integer" end
+        if id ~= math.floor(id) or id < 1 or id >= 2 ^ 53 then return {}, 0, "a hubGuildId is not a positive integer" end
         -- Sorted by hubGuildId ascending, no duplicates.
         if id <= lastId then return {}, 0, "entries are not sorted by hubGuildId" end
         lastId = id

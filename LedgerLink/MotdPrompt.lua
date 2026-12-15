@@ -26,10 +26,12 @@ ns.MotdPrompt = MotdPrompt
 MotdPrompt.WAIT_SECONDS = 10
 --- Guilds remembered in LedgerLinkDB.motdPrompt (the oldest is dropped).
 MotdPrompt.MAX_STORED = 20
---- An empty MOTD read with no GUILD_MOTD yet is given this long for the event to
---- arrive, then taken as the real (empty) MOTD: a guild that has no MOTD gets no
---- GUILD_MOTD at login, and it is the first guild the hub's text is for.
-MotdPrompt.EMPTY_GRACE_SECONDS = 8
+--- After a login, an empty MOTD read with no GUILD_MOTD yet is given this long
+--- for the event to arrive, then taken as the real (empty) MOTD: a guild that has
+--- no MOTD gets no GUILD_MOTD at login, and it is the first guild the hub's text
+--- is for. After a /reload an empty read is never trusted (the game does not send
+--- GUILD_MOTD again, and the MOTD may read "" though the guild has one).
+MotdPrompt.EMPTY_GRACE_SECONDS = 15
 --- A setter block reported this long after the click still counts as its block.
 MotdPrompt.LATE_BLOCK_SECONDS = 5
 
@@ -41,9 +43,10 @@ MotdPrompt.TEXT = {
     notNow = "Not now",
     tooltip = "Guild MOTD needs an update: type /rl motd.",
     same = "Your guild's Message of the Day already matches Raid Ledger.",
+    none = "Raid Ledger has no new Message of the Day waiting for this guild.",
     noRights = "Only a character that can edit the guild MOTD can update it.",
     restricted = "The game is restricting addons right now (combat or an encounter). Try again in a moment.",
-    notLoaded = "The guild Message of the Day has not loaded yet. Try again in a few seconds.",
+    notLoaded = "The guild Message of the Day has not loaded yet. Try again in a few seconds, or after your next login.",
     box = "Open the Guild window (J) and click Edit by the Message of the Day. The new text should already be in"
         .. " Blizzard's box (if not, paste it): press Accept.",
     blocked = "The game did not let Ledger Link set the MOTD itself. Open the Guild window (J) and click Edit by the"
@@ -93,9 +96,10 @@ local function compare(entry)
     if blocked then return "waiting" end
     if type(text) ~= "string" then return "unknown" end
     if text == "" and not ns.Guild.MotdSeenNow() then
-        -- Before GUILD_MOTD the MOTD can read "" though the guild has one. Wait for
-        -- the event; if it does not come, the guild has no MOTD (the guild export
-        -- trusts the same "" once the roster has loaded).
+        -- Before GUILD_MOTD the MOTD can read "" though the guild has one. After a
+        -- login, wait for the event; if it does not come, the guild has no MOTD
+        -- (the guild export trusts the same "" once the roster has loaded).
+        if loginKind ~= "login" then return "unknown" end
         local id = idOf(entry)
         if emptyFor ~= id then emptyFor, emptySince = id, now() end
         if now() - emptySince < MotdPrompt.EMPTY_GRACE_SECONDS then return "loading" end
@@ -136,8 +140,10 @@ local function hideWindow()
     if frame then frame:Hide() end
 end
 
--- The prompt's own close button and Escape count as "Not now".
-local function onHide()
+-- The prompt's own close button and Escape count as "Not now". A hide that left
+-- the prompt's own shown flag on (the whole UI was hidden) does not.
+local function onHide(self)
+    if self and self:IsShown() then return end
     if current and session[idOf(current)] == "shown" then MotdPrompt.OnNotNowClick() end
 end
 
@@ -305,7 +311,7 @@ function MotdPrompt.Open()
     elseif status == "norights" or (status == "none" and #ns.Blocked.ActiveRestrictions() == 0 and not Apply.CanEdit()) then
         ns.Print(TEXT.noRights)
     else
-        ns.Print(TEXT.same)
+        ns.Print(status == "same" and TEXT.same or TEXT.none)
     end
 end
 
