@@ -31,6 +31,10 @@ function ns.Init()
     end
     -- DevProbes.lua: the Companion's probe queue (DevQueue.lua) is read here, and only in dev mode.
     if ns.DevProbes then ns.DevProbes.Load() end
+    -- MotdPrompt.lua: the wanted-MOTD version each guild was last prompted for (never the text).
+    if type(LedgerLinkDB.motdPrompt) ~= "table" then LedgerLinkDB.motdPrompt = {} end
+    -- MotdInbox.lua: the Companion's inbox (Inbox.lua) is read here, once, as data.
+    if ns.MotdInbox then ns.MotdInbox.Load() end
     if ns.Minimap then ns.Minimap.Init() end
 end
 

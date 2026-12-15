@@ -2,4 +2,4 @@
 -- MOTDs). This file ships empty, with no assignment (the contract's stub), so it
 -- always exists and the Companion only ever overwrites it with
 -- `RaidLedgerInbox = [=[<inbox JSON>]=]`. The addon reads that string as JSON
--- (never as code); the reader arrives in a later story.
+-- (never as code); the reader is MotdInbox.lua.
