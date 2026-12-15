@@ -125,6 +125,11 @@ function ExportFrame.GetFooter()
     return footer or ExportFrame.DEFAULT_FOOTER
 end
 
+--- The window title as shown.
+function ExportFrame.GetTitle()
+    return title and title:GetText() or ""
+end
+
 function ExportFrame.GetPageLabel()
     return pageLabel and pageLabel:GetText() or ""
 end
