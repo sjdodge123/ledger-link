@@ -103,15 +103,11 @@ local function gate(record)
     if record.canEdit == nil then return "CanEditMOTD() missing or failed" end
     if not record.canEdit then return "this character cannot edit the MOTD" end
     if not ns.Guild.TextLoadedNow() then return "guild text not loaded yet (wait for the roster, then retry)" end
-    -- Never re-save a MOTD read before the server sent it: "" would clear the real one.
-    if not ns.Guild.MotdSeenNow() then
-        return "GUILD_MOTD not received this session; nothing was changed (log out and back in, then retry)"
-    end
     if not (modernSetter() or legacySetter()) then return "no MOTD setter (C_GuildInfo.SetMOTD, GuildSetMOTD)" end
     return nil
 end
 
-local function finish(record, motd)
+local function finish(record, motd, seenBefore)
     if pending ~= record then return end
     pending = nil
     record.blockedLater = blockedCount()
@@ -136,10 +132,26 @@ local function finish(record, motd)
     local other = record.otherBlocked > 0
         and string.format(" %d other LedgerLink call(s) were blocked meanwhile, not the setter.", record.otherBlocked)
         or ""
-    say(string.format("%s - %s %s (GUILD_MOTD fired: %s, read back matches: %s).%s "
-        .. "Saved for the Companion at your next /reload.",
+    say(string.format("%s - %s %s (GUILD_MOTD seen before the run: %s, fired after it: %s, "
+        .. "read back matches: %s).%s Saved for the Companion at your next /reload.",
         string.upper(record.verdict), record.setter, blocked and "was blocked or failed" or "ran with no block",
-        yesNo(record.motdEvent), yesNo(record.readBackMatches), other))
+        yesNo(seenBefore), yesNo(record.motdEvent), yesNo(record.readBackMatches), other))
+end
+
+-- Why the text just read must not be re-saved, or nil. Re-saving "" would CLEAR
+-- a MOTD the server has not sent yet, so an empty read never reaches the setter
+-- (even after GUILD_MOTD: the stricter rule). A non-empty text the game itself
+-- returned is safe to re-save whether or not GUILD_MOTD was seen this session.
+local function textReason(motd, blocked, seen)
+    if blocked then return "the MOTD read was blocked" end
+    if type(motd) == "string" and motd ~= "" then return nil end
+    if not seen then
+        return "the MOTD reads empty and the game has not confirmed it this session (no GUILD_MOTD yet);"
+            .. " nothing was changed (open the guild window, then retry)"
+    end
+    if type(motd) ~= "string" then return "could not read the current MOTD" end
+    return "the MOTD read is empty, it may not have loaded yet; nothing was changed"
+        .. " (open the guild window and try again)"
 end
 
 --- The button's OnClick: re-save the current MOTD, or record why not.
@@ -154,19 +166,14 @@ function DevMotdTest.Run()
     end
     local record = newRecord()
     local reason = gate(record)
+    -- Whether the login GUILD_MOTD was credited to this guild. Only an EMPTY read
+    -- needs it (ROK-2459: it can be missed at login while the guild has a MOTD).
+    local seen = ns.Guild.MotdSeenNow() and true or false
     local motd
     if not reason then
         local blocked
-        motd, blocked = ns.Guild.ReadMotd()
-        if blocked then
-            reason = "the MOTD read was blocked"
-        elseif type(motd) ~= "string" then
-            reason = "could not read the current MOTD"
-        elseif motd == "" then
-            -- Re-saving "" would CLEAR a MOTD that has not loaded yet: never.
-            reason = "the MOTD read is empty, it may not have loaded yet; nothing was changed"
-                .. " (open the guild window and try again)"
-        end
+        motd, blocked = ns.Guild.ReadMotd() -- the one read: the setter gets exactly this text
+        reason = textReason(motd, blocked, seen)
     end
     if reason then
         record.reason = reason
@@ -189,11 +196,11 @@ function DevMotdTest.Run()
     if not ok then record.error = errorText(err, motd) end
     record.blockedAfter = blockedCount()
     local after = type(C_Timer) == "table" and C_Timer.After
-    if type(after) == "function" and pcall(after, DevMotdTest.SETTLE_SECONDS, function() finish(record, motd) end) then
+    if type(after) == "function" and pcall(after, DevMotdTest.SETTLE_SECONDS, function() finish(record, motd, seen) end) then
         return
     end
     record.noTimer = true
-    finish(record, motd)
+    finish(record, motd, seen)
 end
 
 function DevMotdTest.OnEvent(event)
