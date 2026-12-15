@@ -25,6 +25,7 @@ DevAllowlist.lua
 DevProbes.lua
 DevQueue.lua
 DevMotdTest.lua
+Inbox.lua
 Panel.lua
 Minimap.lua
 Sections\Char.lua

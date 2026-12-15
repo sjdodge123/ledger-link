@@ -1,6 +1,8 @@
 std = "lua51"
 max_line_length = 140
-exclude_files = { ".luarocks/**", ".install/**", "lua_modules/**", "node_modules/**" }
+-- contract/ is the pinned Raid Ledger contract: its golden Inbox.lua files are the
+-- Companion's data (one long assignment each), never addon code.
+exclude_files = { ".luarocks/**", ".install/**", "lua_modules/**", "node_modules/**", "contract/**" }
 
 -- Globals the addon defines (SavedVariables + slash command registration).
 globals = {

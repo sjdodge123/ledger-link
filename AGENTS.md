@@ -8,7 +8,9 @@ LedgerLink's export strings are a wire format that Raid Ledger owns, at
 `contract/vN/` (`contract/vN/SOURCE` records the Raid Ledger commit), refreshed
 only by `tools/sync-contract.sh`. The same script pins the `/rl dev` snapshot's
 contract, `packages/contract/companion/dev-bridge/v1/` → `contract/dev-bridge/v1/`,
-from the same Raid Ledger commit; the same rules apply to it.
+and the Companion inbox's contract (`Inbox.lua`),
+`packages/contract/companion/ledgerlink-inbox/v1/` → `contract/ledgerlink-inbox/v1/`,
+from the same Raid Ledger commit; the same rules apply to them.
 
 - **Never change the wire format here**: no new, renamed or removed keys, types,
   envelope fields, encoding or compression changes. Raid Ledger rejects a whole

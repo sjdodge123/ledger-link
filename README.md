@@ -256,7 +256,9 @@ This repo pins a copy in `contract/v1/` (`SOURCE` = the Raid Ledger commit);
 refresh it with `tools/sync-contract.sh <raid-ledger-checkout> [ref]`, never by
 hand, and never change the format here (see `AGENTS.md`). The same script also
 pins `contract/dev-bridge/v1/` (Raid Ledger `packages/contract/companion/dev-bridge/v1/`),
-whose `$defs/ledgerlink-snapshot` is the `/rl dev` snapshot. Every object is strict:
+whose `$defs/ledgerlink-snapshot` is the `/rl dev` snapshot. It also pins
+`contract/ledgerlink-inbox/v1/` (Raid Ledger `packages/contract/companion/ledgerlink-inbox/v1/`),
+the format of the `Inbox.lua` the Companion writes. Every object is strict:
 an unknown key rejects the whole string, so the addon never emits extra fields.
 Since the 2026-10-10 contract (Raid Ledger ROK-1742, `contract/v1` at
 `3b4418ff`) the `char` section also carries `who.gender`, **every** talent

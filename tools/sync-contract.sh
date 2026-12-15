@@ -2,6 +2,7 @@
 # Refreshes the pinned Raid Ledger contracts from one Raid Ledger commit:
 #   packages/contract/ledgerlink/v1/           -> contract/v1/
 #   packages/contract/companion/dev-bridge/v1/ -> contract/dev-bridge/v1/
+#   packages/contract/companion/ledgerlink-inbox/v1/ -> contract/ledgerlink-inbox/v1/
 # Copies committed content only (git archive), and records the source commit in
 # each folder's SOURCE. Never hand-edit contract/; re-run this instead.
 # Usage: tools/sync-contract.sh <raid-ledger-checkout> [git-ref, default HEAD]
@@ -32,3 +33,4 @@ sync() {
 
 sync packages/contract/ledgerlink/v1 contract/v1
 sync packages/contract/companion/dev-bridge/v1 contract/dev-bridge/v1
+sync packages/contract/companion/ledgerlink-inbox/v1 contract/ledgerlink-inbox/v1
